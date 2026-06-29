@@ -1,5 +1,5 @@
-import BStoreApp from './bstoreapp/storeapp';
+import PosterBuilder from './posterbuilder/PosterBuilder';
 
 export default function App() {
-  return <BStoreApp />;
+  return <PosterBuilder />;
 }

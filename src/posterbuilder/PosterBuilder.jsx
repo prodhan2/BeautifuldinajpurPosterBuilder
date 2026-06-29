@@ -1,34 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import './posterBuilder.css';
+import { db } from '../firebase';
+import { collection, addDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
 
 const BEEIMG_API_KEY = '58c9ff18b1cf549b8fa5b946d5860f27';
-const HISTORY_KEY = 'beeimg_poster_history_v1';
 const DRAFT_KEY = 'poster_builder_draft_v2';
 const FRAME_IMAGE_URL = 'https://i.postimg.cc/Y9sPdRjS/post.png';
 
-function readHistory() {
+async function readHistory() {
   try {
-    const raw = localStorage.getItem(HISTORY_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
+    const q = query(collection(db, 'posterHistory'), orderBy('createdAt', 'desc'), limit(50));
+    const querySnapshot = await getDocs(q);
+    const history = [];
+    querySnapshot.forEach((doc) => {
+      history.push({ id: doc.id, ...doc.data() });
+    });
+    return history;
+  } catch (error) {
+    console.error('Error reading history:', error);
     return [];
   }
 }
 
-function saveHistoryEntry(entry) {
-  const prev = readHistory();
-  const next = [entry, ...prev].slice(0, 50);
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-  return next;
+async function saveHistoryEntry(entry) {
+  try {
+    await addDoc(collection(db, 'posterHistory'), entry);
+    return await readHistory();
+  } catch (error) {
+    console.error('Error saving history entry:', error);
+    return [];
+  }
 }
 
 export default function PosterBuilder({ onBack, initialHistoryOpen = false }) {
   const rootRef = useRef(null);
-  const [cloudHistory, setCloudHistory] = useState(() => readHistory());
+  const [cloudHistory, setCloudHistory] = useState([]);
   const [historyOpen, setHistoryOpen] = useState(initialHistoryOpen);
   const [cloudStatus, setCloudStatus] = useState('');
   const [draftStatus, setDraftStatus] = useState('');
+
+  useEffect(() => {
+    async function loadHistory() {
+      const history = await readHistory();
+      setCloudHistory(history);
+    }
+    loadHistory();
+  }, []);
 
   useEffect(() => {
     setHistoryOpen(initialHistoryOpen);
@@ -1300,7 +1317,7 @@ export default function PosterBuilder({ onBack, initialHistoryOpen = false }) {
           createdAt: new Date().toISOString(),
         };
 
-        const nextHistory = saveHistoryEntry(entry);
+        const nextHistory = await saveHistoryEntry(entry);
         setCloudHistory(nextHistory);
         setCloudStatus('Uploaded successfully. Added to history.');
       } catch (error) {
